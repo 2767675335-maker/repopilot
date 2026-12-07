@@ -1,0 +1,212 @@
+[
+  {
+    "id": "Q01",
+    "category": "exact_symbol",
+    "query": "resolve_safe_path",
+    "expected_file": "src/repopilot/tools/repo_tools.py",
+    "expected_symbol": "resolve_safe_path"
+  },
+  {
+    "id": "Q02",
+    "category": "exact_symbol",
+    "query": "IGNORED_DIRS _iter_safe_files",
+    "expected_file": "src/repopilot/tools/repo_tools.py",
+    "expected_symbol": "_iter_safe_files"
+  },
+  {
+    "id": "Q03",
+    "category": "exact_symbol",
+    "query": "InjectedState retrieve_knowledge_tool",
+    "expected_file": "src/repopilot/tools/langchain_tools.py",
+    "expected_symbol": "retrieve_knowledge_tool"
+  },
+  {
+    "id": "Q04",
+    "category": "exact_symbol",
+    "query": "build_agent_graph _should_continue",
+    "expected_file": "src/repopilot/graph/agent.py",
+    "expected_symbol": "build_agent_graph"
+  },
+  {
+    "id": "Q05",
+    "category": "exact_symbol",
+    "query": "RepoPilotState RemainingSteps",
+    "expected_file": "src/repopilot/graph/state.py",
+    "expected_symbol": "RepoPilotState"
+  },
+  {
+    "id": "Q06",
+    "category": "exact_symbol",
+    "query": "extract_text ChatRequest",
+    "expected_file": "src/repopilot/api/schemas.py",
+    "expected_symbol": "extract_text"
+  },
+  {
+    "id": "Q07",
+    "category": "exact_symbol",
+    "query": "code_tokenize _CAMEL_RE",
+    "expected_file": "src/repopilot/rag/retriever.py",
+    "expected_symbol": "code_tokenize"
+  },
+  {
+    "id": "Q08",
+    "category": "exact_symbol",
+    "query": "RagIndexManager index_dir_for",
+    "expected_file": "src/repopilot/rag/store.py",
+    "expected_symbol": "RagIndexManager"
+  },
+  {
+    "id": "Q09",
+    "category": "exact_symbol",
+    "query": "create_repo_mcp_server MCPServer",
+    "expected_file": "src/repopilot/mcp/repo_server.py",
+    "expected_symbol": "create_repo_mcp_server"
+  },
+  {
+    "id": "Q10",
+    "category": "exact_symbol",
+    "query": "MetricsTracker RequestTrace",
+    "expected_file": "src/repopilot/api/metrics.py",
+    "expected_symbol": "MetricsTracker"
+  },
+  {
+    "id": "Q11",
+    "category": "semantic_nl",
+    "query": "服务重启后是怎么把之前的对话历史恢复出来的？",
+    "expected_file": "src/repopilot/api/main.py",
+    "expected_symbol": "create_app"
+  },
+  {
+    "id": "Q12",
+    "category": "semantic_nl",
+    "query": "怎么防止大模型陷入死循环不断调工具导致接口崩溃？",
+    "expected_file": "src/repopilot/graph/agent.py",
+    "expected_symbol": "build_agent_graph"
+  },
+  {
+    "id": "Q13",
+    "category": "semantic_nl",
+    "query": "如果某个源码文件有语法错误，切块解析时会不会抛异常崩溃？",
+    "expected_file": "src/repopilot/rag/chunker.py",
+    "expected_symbol": "chunk_python_file"
+  },
+  {
+    "id": "Q14",
+    "category": "semantic_nl",
+    "query": "怎么防止通过恶意提示词读取仓库外部的敏感文件？",
+    "expected_file": "src/repopilot/tools/repo_tools.py",
+    "expected_symbol": "resolve_safe_path"
+  },
+  {
+    "id": "Q15",
+    "category": "semantic_nl",
+    "query": "两种量纲不一样的打分结果是怎么合并成一个最终排名的？",
+    "expected_file": "src/repopilot/rag/retriever.py",
+    "expected_symbol": "HybridRetriever"
+  },
+  {
+    "id": "Q16",
+    "category": "semantic_nl",
+    "query": "修改代码落盘前怎么先暂停流程让人审核差异再决定是否写入？",
+    "expected_file": "src/repopilot/graph/multi_agent.py",
+    "expected_symbol": "build_multi_agent_graph"
+  },
+  {
+    "id": "Q17",
+    "category": "semantic_nl",
+    "query": "遍历目录时怎么避免扫描依赖包和版本控制目录拖慢速度？",
+    "expected_file": "src/repopilot/tools/repo_tools.py",
+    "expected_symbol": "_iter_safe_files"
+  },
+  {
+    "id": "Q18",
+    "category": "semantic_nl",
+    "query": "怎么把不同大模型返回的纯文本和多模态块列表统一转成字符串？",
+    "expected_file": "src/repopilot/api/schemas.py",
+    "expected_symbol": "extract_text"
+  },
+  {
+    "id": "Q19",
+    "category": "semantic_nl",
+    "query": "如何避免每次重启服务都要重新计算整个仓库的向量导致浪费费用？",
+    "expected_file": "src/repopilot/rag/store.py",
+    "expected_symbol": "RagIndexManager"
+  },
+  {
+    "id": "Q20",
+    "category": "semantic_nl",
+    "query": "怎么统计接口平均耗时以及九十五分位延迟指标？",
+    "expected_file": "src/repopilot/api/metrics.py",
+    "expected_symbol": "MetricsTracker"
+  },
+  {
+    "id": "Q21",
+    "category": "hybrid_mixed",
+    "query": "FastAPI 的 POST /chat/stream 怎么同时推送 token 和 tool_call 事件？",
+    "expected_file": "src/repopilot/api/main.py",
+    "expected_symbol": "create_app"
+  },
+  {
+    "id": "Q22",
+    "category": "hybrid_mixed",
+    "query": "Reviewer 节点怎么结合 AST 语法校验不通过时自动打回 Coder 修订？",
+    "expected_file": "src/repopilot/graph/multi_agent.py",
+    "expected_symbol": "build_multi_agent_graph"
+  },
+  {
+    "id": "Q23",
+    "category": "hybrid_mixed",
+    "query": "MCP 服务端怎么锁定 repo_root 并以 stdio 协议启动？",
+    "expected_file": "src/repopilot/mcp/repo_server.py",
+    "expected_symbol": "main"
+  },
+  {
+    "id": "Q24",
+    "category": "hybrid_mixed",
+    "query": "Streamlit 前端怎么逐行解析 SSE 并统计首字延迟 TTFT？",
+    "expected_file": "src/repopilot/ui/app.py",
+    "expected_symbol": "iter_sse_events"
+  },
+  {
+    "id": "Q25",
+    "category": "hybrid_mixed",
+    "query": "BM25Okapi 在极小仓库只有两个切片时 IDF 归零是怎么修复的？",
+    "expected_file": "src/repopilot/rag/retriever.py",
+    "expected_symbol": "HybridRetriever"
+  },
+  {
+    "id": "Q26",
+    "category": "hybrid_mixed",
+    "query": "Markdown 文档怎么按标题层级切分并保留起止行号？",
+    "expected_file": "src/repopilot/rag/chunker.py",
+    "expected_symbol": "chunk_markdown_file"
+  },
+  {
+    "id": "Q27",
+    "category": "hybrid_mixed",
+    "query": "get_llm 里怎么给 Gemini 配置 timeout 和 max_retries 防止卡死？",
+    "expected_file": "src/repopilot/llm.py",
+    "expected_symbol": "get_llm"
+  },
+  {
+    "id": "Q28",
+    "category": "hybrid_mixed",
+    "query": "怎么用 difflib.unified_diff 生成标准 Git 补丁对比？",
+    "expected_file": "src/repopilot/graph/multi_agent.py",
+    "expected_symbol": "_compute_unified_diff"
+  },
+  {
+    "id": "Q29",
+    "category": "hybrid_mixed",
+    "query": "read_file_lines 怎么校验 UTF-8 与 NUL 字节并在超长时附加截断提示？",
+    "expected_file": "src/repopilot/tools/repo_tools.py",
+    "expected_symbol": "read_file_lines"
+  },
+  {
+    "id": "Q30",
+    "category": "hybrid_mixed",
+    "query": "Settings 类怎么用 pydantic-settings 从 .env 加载配置？",
+    "expected_file": "src/repopilot/config.py",
+    "expected_symbol": "Settings"
+  }
+]

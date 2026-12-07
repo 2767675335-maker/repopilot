@@ -1,0 +1,150 @@
+{
+  "dataset_size": 30,
+  "chunk_count": 86,
+  "embedding_model": "models/gemini-embedding-001",
+  "modes": {
+    "bm25": {
+      "overall": {
+        "count": 30,
+        "hit_at_1": 73.3,
+        "recall_at_3": 86.7,
+        "recall_at_5": 93.3,
+        "mrr_at_5": 0.8056,
+        "p50_ms": 0.6,
+        "p95_ms": 1.0
+      },
+      "by_category": {
+        "exact_symbol": {
+          "count": 10,
+          "hit_at_1": 80.0,
+          "recall_at_3": 90.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 0.875,
+          "p50_ms": 0.2,
+          "p95_ms": 0.4
+        },
+        "semantic_nl": {
+          "count": 10,
+          "hit_at_1": 50.0,
+          "recall_at_3": 70.0,
+          "recall_at_5": 80.0,
+          "mrr_at_5": 0.5917,
+          "p50_ms": 0.9,
+          "p95_ms": 1.0
+        },
+        "hybrid_mixed": {
+          "count": 10,
+          "hit_at_1": 90.0,
+          "recall_at_3": 100.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 0.95,
+          "p50_ms": 0.6,
+          "p95_ms": 0.8
+        }
+      },
+      "misses": [
+        {
+          "id": "Q15",
+          "query": "两种量纲不一样的打分结果是怎么合并成一个最终排名的？",
+          "expected": "src/repopilot/rag/retriever.py::HybridRetriever",
+          "got_top1": "src/repopilot/rag/retriever.py:131-137"
+        },
+        {
+          "id": "Q19",
+          "query": "如何避免每次重启服务都要重新计算整个仓库的向量导致浪费费用？",
+          "expected": "src/repopilot/rag/store.py::RagIndexManager",
+          "got_top1": "src/repopilot/rag/retriever.py:46-85"
+        }
+      ]
+    },
+    "vector": {
+      "overall": {
+        "count": 30,
+        "hit_at_1": 76.7,
+        "recall_at_3": 93.3,
+        "recall_at_5": 96.7,
+        "mrr_at_5": 0.8583,
+        "p50_ms": 0.1,
+        "p95_ms": 0.3
+      },
+      "by_category": {
+        "exact_symbol": {
+          "count": 10,
+          "hit_at_1": 80.0,
+          "recall_at_3": 100.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 0.9,
+          "p50_ms": 0.1,
+          "p95_ms": 0.3
+        },
+        "semantic_nl": {
+          "count": 10,
+          "hit_at_1": 50.0,
+          "recall_at_3": 80.0,
+          "recall_at_5": 90.0,
+          "mrr_at_5": 0.675,
+          "p50_ms": 0.1,
+          "p95_ms": 0.3
+        },
+        "hybrid_mixed": {
+          "count": 10,
+          "hit_at_1": 100.0,
+          "recall_at_3": 100.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 1.0,
+          "p50_ms": 0.1,
+          "p95_ms": 0.2
+        }
+      },
+      "misses": [
+        {
+          "id": "Q12",
+          "query": "怎么防止大模型陷入死循环不断调工具导致接口崩溃？",
+          "expected": "src/repopilot/graph/agent.py::build_agent_graph",
+          "got_top1": "src/repopilot/graph/agent.py:42-47"
+        }
+      ]
+    },
+    "hybrid": {
+      "overall": {
+        "count": 30,
+        "hit_at_1": 73.3,
+        "recall_at_3": 96.7,
+        "recall_at_5": 100.0,
+        "mrr_at_5": 0.8583,
+        "p50_ms": 0.8,
+        "p95_ms": 1.4
+      },
+      "by_category": {
+        "exact_symbol": {
+          "count": 10,
+          "hit_at_1": 80.0,
+          "recall_at_3": 100.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 0.9,
+          "p50_ms": 0.3,
+          "p95_ms": 0.4
+        },
+        "semantic_nl": {
+          "count": 10,
+          "hit_at_1": 50.0,
+          "recall_at_3": 90.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 0.725,
+          "p50_ms": 1.1,
+          "p95_ms": 1.7
+        },
+        "hybrid_mixed": {
+          "count": 10,
+          "hit_at_1": 90.0,
+          "recall_at_3": 100.0,
+          "recall_at_5": 100.0,
+          "mrr_at_5": 0.95,
+          "p50_ms": 0.8,
+          "p95_ms": 1.0
+        }
+      },
+      "misses": []
+    }
+  }
+}

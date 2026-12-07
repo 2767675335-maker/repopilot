@@ -16,4 +16,4 @@ def test_health_endpoint() -> None:
 def test_settings_defaults() -> None:
     settings = Settings(_env_file=None)
     assert settings.PORT == 8000
-    assert settings.GEMINI_MODEL == "gemini-3.8-flash"
+    assert settings.GEMINI_MODEL == "gemini-3.5-flash-lite"
