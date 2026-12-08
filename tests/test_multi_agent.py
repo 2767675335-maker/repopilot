@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -193,8 +194,44 @@ async def test_multi_agent_edit_rejected_leaves_disk_untouched(tmp_path: Path) -
     assert (repo / "math_utils.py").read_text(encoding="utf-8") == original
 
 
-def test_workflow_api_hitl_persists_across_server_restart(tmp_path: Path) -> None:
-    """验证 FastAPI /workflow/run 挂起后，即使服务重启，/workflow/resume 仍可恢复并落盘。"""
+@pytest.mark.parametrize(
+    ("draft_code", "review_reply", "expected_feedback"),
+    [
+        ("return 0\n", None, "Python 语法错误"),
+        ("value = 0\n", "无法审查", "审查结果格式无效"),
+        ("value = 0\n", '{"approved": false, "feedback": "不符合需求"}', "不符合需求"),
+    ],
+)
+async def test_workflow_aborts_after_repeated_review_failure(
+    tmp_path: Path, draft_code: str, review_reply: str | None, expected_feedback: str
+) -> None:
+    repo, rag_mgr = _setup_repo(tmp_path)
+    target = repo / "math_utils.py"
+    original = target.read_bytes()
+    draft = json.dumps(
+        {"file_path": target.name, "summary": "更新计算逻辑", "new_content": draft_code}
+    )
+    attempt = [draft] if review_reply is None else [draft, review_reply]
+    llm = ScriptedChatModel(responses=[json.dumps({"intent": "edit"}), *attempt, *attempt])
+    graph = build_multi_agent_graph(llm=llm, checkpointer=MemorySaver(), rag_manager=rag_mgr)
+
+    result = await graph.ainvoke(
+        {"user_task": "更新计算逻辑", "repo_root": str(repo)},
+        config={"configurable": {"thread_id": "edit-review-failure"}},
+    )
+
+    assert "__interrupt__" not in result
+    assert result["revision_count"] == 2
+    assert "自动审查未通过" in result["final_answer"]
+    assert expected_feedback in result["final_answer"]
+    assert target.read_bytes() == original
+
+
+@pytest.mark.parametrize("external_edit", [False, True])
+def test_workflow_api_hitl_persists_across_server_restart(
+    tmp_path: Path, external_edit: bool
+) -> None:
+    """验证跨重启恢复审批，以及审批等待期间的外部改动保护。"""
     repo, rag_mgr = _setup_repo(tmp_path)
     db_file = tmp_path / "hitl.db"
     patched_code = (
@@ -236,7 +273,12 @@ def test_workflow_api_hitl_persists_across_server_restart(tmp_path: Path) -> Non
         assert body1["pending_approval"]["file_path"] == "math_utils.py"
         assert "+    if b == 0:" in body1["pending_approval"]["unified_diff"]
 
-    # 进程 2（模拟服务重启）：调用 /workflow/resume 批准写入
+    target = repo / "math_utils.py"
+    external_code = b"# Manual edit\r\n" + target.read_bytes()
+    if external_edit:
+        target.write_bytes(external_code)
+
+    # 进程 2（模拟服务重启）：恢复审批并检查补丁基线
     app2 = create_app(llm=ScriptedChatModel(responses=[]), db_path=db_file, rag_manager=rag_mgr)
     with TestClient(app2) as client2:
         r2 = client2.post(
@@ -246,7 +288,10 @@ def test_workflow_api_hitl_persists_across_server_restart(tmp_path: Path) -> Non
         assert r2.status_code == 200
         body2 = r2.json()
         assert body2["status"] == "completed"
-        assert "已获人工批准" in body2["final_answer"]
-
-    final_code = (repo / "math_utils.py").read_text(encoding="utf-8")
-    assert "raise ValueError('zero division')" in final_code
+        if external_edit:
+            assert "目标文件已变化" in body2["final_answer"]
+            assert "审批新的 Diff" in body2["final_answer"]
+            assert target.read_bytes() == external_code
+        else:
+            assert "已获人工批准" in body2["final_answer"]
+            assert target.read_bytes() == patched_code.encode("utf-8")

@@ -4,25 +4,30 @@
     START -> planner -> researcher
       |--(intent == "qa")---> responder -> END
       |--(intent == "edit")--> coder -> reviewer
-                                 |--(未通过且修订次数 < 1)--> coder（自动打回修订）
-                                 |--(通过或达到上限)-------> human_approval [interrupt()]
+                                 |--(未通过且可修订)------> coder（自动打回修订）
+                                 |--(未通过且达到上限)----> abort_patch -> END
+                                 |--(通过)---------------> human_approval [interrupt()]
                                                                |--(批准)--> apply_patch -> END
                                                                |--(拒绝)--> abort_patch -> END
 
 核心面试亮点：
 1. 角色分工（Role Specialization）：Planner 意图路由与拆解、Researcher 混合 RAG 取证、
-   Coder 生成补丁与标准 Unified Diff、Reviewer 双层审查（AST 语法硬校验 + LLM 逻辑审查）。
+   Coder 生成补丁与标准 Unified Diff、Reviewer 双层审查（Python 编译检查 + LLM 逻辑审查）。
 2. 自动自修订闭环：Reviewer 发现语法或逻辑漏洞时自动打回 Coder 修订（限制最大重试防死循环）。
 3. Human-in-the-Loop（LangGraph `interrupt()` + `Command(resume=...)`）：
    任何写文件操作都在落盘前挂起并持久化到 SQLite；即便服务端重启，用户在前端点击
    【批准 / 拒绝】后仍可从断点精确恢复，拒绝时磁盘文件 0 改动。
 """
 
-import ast
 import difflib
+import hashlib
 import json
 import re
+import stat
+from io import StringIO
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
 from typing import Any, Literal, TypedDict
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -31,7 +36,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, ValidationError
 
 from repopilot.api.schemas import extract_text
 from repopilot.llm import get_llm
@@ -39,6 +44,7 @@ from repopilot.rag.store import RagIndexManager, get_default_rag_manager
 from repopilot.tools.repo_tools import list_repo_files, read_file_lines, resolve_safe_path
 
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)
+_PATCH_WRITE_LOCK = Lock()
 
 
 class PlanOutput(BaseModel):
@@ -60,7 +66,7 @@ class PatchDraft(BaseModel):
 class ReviewDecision(BaseModel):
     """Reviewer 节点输出的审查结论。"""
 
-    approved: bool
+    approved: StrictBool
     feedback: str
 
 
@@ -96,12 +102,25 @@ def _parse_json_payload(raw_text: str) -> dict[str, Any]:
 def _compute_unified_diff(file_path: str, old_text: str, new_text: str) -> str:
     """生成标准 Git 风格的 Unified Diff，供审查节点与人工审批界面展示。"""
     diff_lines = difflib.unified_diff(
-        old_text.splitlines(keepends=True),
-        new_text.splitlines(keepends=True),
+        list(StringIO(old_text)),
+        list(StringIO(new_text)),
         fromfile=f"a/{file_path}",
         tofile=f"b/{file_path}",
     )
-    return "".join(diff_lines)
+    return "".join(
+        line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n"
+        for line in diff_lines
+    )
+
+
+def _read_patch_base(target: Path) -> bytes | None:
+    """区分尚未创建的文件与已有的空文件。"""
+    try:
+        if not stat.S_ISREG(target.stat().st_mode):
+            raise ValueError(f"目标不是普通文件：{target.name}")
+        return target.read_bytes()
+    except FileNotFoundError:
+        return None
 
 
 def build_multi_agent_graph(
@@ -212,7 +231,8 @@ def build_multi_agent_graph(
 
         # 安全校验路径并计算标准 Unified Diff
         target = resolve_safe_path(repo_root, draft.file_path)
-        old_text = target.read_text(encoding="utf-8") if target.is_file() else ""
+        base = _read_patch_base(target)
+        old_text = base.decode("utf-8") if base is not None else ""
         diff_text = _compute_unified_diff(draft.file_path, old_text, draft.new_content)
 
         return {
@@ -221,12 +241,14 @@ def build_multi_agent_graph(
                 "summary": draft.summary,
                 "new_content": draft.new_content,
                 "unified_diff": diff_text,
+                "resolved_target": str(target),
+                "base_sha256": hashlib.sha256(base).hexdigest() if base is not None else None,
             },
             "revision_count": state.get("revision_count", 0) + 1,
         }
 
     async def reviewer_node(state: MultiAgentState) -> dict[str, Any]:
-        """角色 4 — Reviewer：双层审查（路径/AST语法硬校验 + LLM 逻辑审查）。"""
+        """角色 4 — Reviewer：路径与 Python 编译检查，再进行 LLM 逻辑审查。"""
         repo_root = Path(state["repo_root"])
         patch = state.get("proposed_patch") or {}
         file_path = patch.get("file_path", "")
@@ -235,9 +257,11 @@ def build_multi_agent_graph(
 
         # 硬校验 1：路径穿越检查
         try:
-            resolve_safe_path(repo_root, file_path)
+            target = resolve_safe_path(repo_root, file_path)
         except ValueError as exc:
             return {"review_approved": False, "review_feedback": f"安全拦截：{exc}"}
+        if str(target) != patch.get("resolved_target"):
+            return {"review_approved": False, "review_feedback": "目标路径已变化，请重新生成补丁。"}
 
         # 硬校验 2：必须产生有效改动
         if not diff_text.strip():
@@ -246,10 +270,10 @@ def build_multi_agent_graph(
                 "review_feedback": "生成内容与原文件完全一致，无有效 Diff。",
             }
 
-        # 硬校验 3：Python 文件强制通过 AST 语法解析校验
-        if file_path.endswith(".py"):
+        # 编译检查包含 AST 解析及作用域检查，且不会执行代码。
+        if file_path.lower().endswith(".py") or target.suffix.lower() == ".py":
             try:
-                ast.parse(new_content)
+                compile(new_content.encode("utf-8"), file_path, "exec", dont_inherit=True)
             except SyntaxError as exc:
                 return {
                     "review_approved": False,
@@ -272,8 +296,11 @@ def build_multi_agent_graph(
         try:
             parsed = _parse_json_payload(extract_text(resp.content))
             decision = ReviewDecision.model_validate(parsed)
-        except Exception:
-            decision = ReviewDecision(approved=True, feedback="已通过语法与安全基线检查。")
+        except (json.JSONDecodeError, ValidationError):
+            return {
+                "review_approved": False,
+                "review_feedback": "Reviewer 返回的审查结果格式无效，请重新审查。",
+            }
 
         return {
             "review_approved": decision.approved,
@@ -294,8 +321,8 @@ def build_multi_agent_graph(
                 "review_feedback": state.get("review_feedback", ""),
             }
         )
-        approved = bool(human_reply.get("approved")) if isinstance(human_reply, dict) else bool(
-            human_reply
+        approved = human_reply.get("approved") is True if isinstance(human_reply, dict) else (
+            human_reply is True
         )
         comment = (
             str(human_reply.get("comment", "")) if isinstance(human_reply, dict) else ""
@@ -306,13 +333,36 @@ def build_multi_agent_graph(
         }
 
     def apply_patch_node(state: MultiAgentState) -> dict[str, Any]:
-        """获得人工批准后执行真正的文件落盘写入（再次校验安全路径）。"""
+        """写入前核对审批对应的文件版本，并原子替换目标文件。"""
         repo_root = Path(state["repo_root"])
         patch = state.get("proposed_patch") or {}
         file_path = patch["file_path"]
-        target = resolve_safe_path(repo_root, file_path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(patch["new_content"], encoding="utf-8")
+        if not state.get("review_approved") or "base_sha256" not in patch:
+            return {"final_answer": "无法验证待审批补丁，请重新发起任务并审批新的 Diff。"}
+
+        with _PATCH_WRITE_LOCK:
+            try:
+                target = resolve_safe_path(repo_root, file_path)
+                if str(target) != patch["resolved_target"]:
+                    raise ValueError("目标路径已变化")
+                base = _read_patch_base(target)
+                current_hash = hashlib.sha256(base).hexdigest() if base is not None else None
+                if current_hash != patch["base_sha256"]:
+                    raise ValueError("目标文件已变化")
+            except (OSError, ValueError) as exc:
+                return {
+                    "final_answer": f"无法应用 `{file_path}` 的补丁（{exc}）。"
+                    "请重新发起任务并审批新的 Diff。"
+                }
+
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile(dir=target.parent, delete_on_close=False) as staged:
+                staged.write(patch["new_content"].encode("utf-8"))
+                staged.close()
+                staged_path = Path(staged.name)
+                if base is not None:
+                    staged_path.chmod(stat.S_IMODE(target.stat().st_mode))
+                staged_path.replace(target)
 
         return {
             "final_answer": (
@@ -322,9 +372,12 @@ def build_multi_agent_graph(
         }
 
     def abort_patch_node(state: MultiAgentState) -> dict[str, Any]:
-        """人工拒绝修改：安全终止，不对磁盘做任何改动。"""
+        """审查未通过或人工拒绝时终止工作流。"""
         patch = state.get("proposed_patch") or {}
-        reason = state.get("approval_comment") or "人工审批未通过"
+        if state.get("review_approved"):
+            reason = state.get("approval_comment") or "人工审批未通过"
+        else:
+            reason = f"自动审查未通过：{state['review_feedback']}"
         return {
             "final_answer": (
                 f"已取消对 `{patch.get('file_path', '')}` 的修改（磁盘文件未改动）。"
@@ -335,10 +388,14 @@ def build_multi_agent_graph(
     def _route_after_research(state: MultiAgentState) -> Literal["responder", "coder"]:
         return "coder" if state.get("intent") == "edit" else "responder"
 
-    def _route_after_review(state: MultiAgentState) -> Literal["coder", "human_approval"]:
-        if not state.get("review_approved", False) and state.get("revision_count", 0) < 2:
+    def _route_after_review(
+        state: MultiAgentState,
+    ) -> Literal["coder", "human_approval", "abort_patch"]:
+        if state.get("review_approved"):
+            return "human_approval"
+        if state.get("revision_count", 0) < 2:
             return "coder"
-        return "human_approval"
+        return "abort_patch"
 
     def _route_after_approval(state: MultiAgentState) -> Literal["apply_patch", "abort_patch"]:
         return "apply_patch" if state.get("approval_status") == "approved" else "abort_patch"
@@ -366,7 +423,7 @@ def build_multi_agent_graph(
     builder.add_conditional_edges(
         "reviewer",
         _route_after_review,
-        {"coder": "coder", "human_approval": "human_approval"},
+        {"coder": "coder", "human_approval": "human_approval", "abort_patch": "abort_patch"},
     )
     builder.add_conditional_edges(
         "human_approval",

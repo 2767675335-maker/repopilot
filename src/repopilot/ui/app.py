@@ -295,7 +295,7 @@ def _render_workflow_tab(api_base: str, repo_path: str) -> None:
         if c2.button("❌ 拒绝修改（保持原样）", use_container_width=True):
             _resume_workflow(api_base, wf["thread_id"], approved=False, comment=comment)
     else:
-        st.success("✅ 工作流执行完毕")
+        st.info("工作流已结束")
         st.markdown(wf.get("final_answer", ""))
 
 
