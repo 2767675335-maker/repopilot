@@ -295,3 +295,9 @@ def test_workflow_api_hitl_persists_across_server_restart(
         else:
             assert "已获人工批准" in body2["final_answer"]
             assert target.read_bytes() == patched_code.encode("utf-8")
+            refreshed = client2.post(
+                "/retrieve",
+                json={"query": "zero division", "repo_path": str(repo), "mode": "bm25"},
+            )
+            assert refreshed.status_code == 200
+            assert "zero division" in refreshed.json()["results"][0]["chunk"]["content"]

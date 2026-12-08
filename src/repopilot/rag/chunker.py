@@ -12,6 +12,7 @@
 
 import ast
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -240,12 +241,20 @@ def chunk_file(file_path: str, text: str) -> list[Chunk]:
     return chunk_by_lines(file_path, text, kind="text", symbol_name=Path(file_path).name)
 
 
-def chunk_repository(repo_root: Path, subdir: str = ".") -> list[Chunk]:
+def iter_indexable_files(
+    repo_root: Path, subdir: str = ".", *, exclude_dir: Path | None = None
+) -> Iterator[tuple[str, Path]]:
+    for rel_posix, abs_path in _iter_safe_files(repo_root, subdir, exclude_dir=exclude_dir):
+        if abs_path.suffix.lower() in INDEXABLE_SUFFIXES:
+            yield rel_posix, abs_path
+
+
+def chunk_repository(
+    repo_root: Path, subdir: str = ".", *, exclude_dir: Path | None = None
+) -> list[Chunk]:
     """安全遍历目标仓库并切分所有可索引的源码与文档文件。"""
     all_chunks: list[Chunk] = []
-    for rel_posix, abs_path in _iter_safe_files(repo_root, subdir):
-        if abs_path.suffix.lower() not in INDEXABLE_SUFFIXES:
-            continue
+    for rel_posix, abs_path in iter_indexable_files(repo_root, subdir, exclude_dir=exclude_dir):
         try:
             text = abs_path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):

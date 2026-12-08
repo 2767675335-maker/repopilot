@@ -103,6 +103,29 @@ def test_rag_index_manager_caches_memory_and_disk(tmp_path: Path) -> None:
     assert embedder.doc_calls == 2
 
 
+def test_rag_refreshes_after_workspace_changes(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    index_root = repo / "data" / "rag_index"
+    embedder = SimpleOfflineEmbedder()
+    manager = RagIndexManager(index_root=index_root, embedder=embedder)
+    manager.get_retriever(repo)
+
+    # 旧版索引的 JSON 文件不应被当作源码加入新索引。
+    (manager.index_dir_for(repo) / "chunks.json").write_text("[]", encoding="utf-8")
+    (repo / "security.py").unlink()
+    (repo / "storage.py").write_text("def persist_records():\n    pass\n", encoding="utf-8")
+    (repo / "guide.md").write_text("# Migration\n", encoding="utf-8")
+
+    restarted = RagIndexManager(index_root=index_root, embedder=embedder)
+    updated = restarted.get_retriever(repo)
+    assert {chunk.file_path for chunk in updated.chunks} == {"storage.py", "guide.md"}
+    hit = updated.search("persist_records", mode="bm25")[0]
+    assert "def persist_records():" in hit.chunk.content
+    assert restarted.get_retriever(repo) is updated
+    assert manager.get_retriever(repo).chunks == updated.chunks
+    assert embedder.doc_calls == 2
+
+
 def test_api_index_and_retrieve_endpoints(tmp_path: Path) -> None:
     """验证 FastAPI /index 与 /retrieve 接口在三种模式下都能正常工作。"""
     repo = _make_repo(tmp_path)

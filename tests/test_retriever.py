@@ -100,8 +100,7 @@ def test_hybrid_retriever_save_and_load_roundtrip(tmp_path: Path) -> None:
 
     index_dir = tmp_path / "rag_index"
     retriever.save(index_dir)
-    assert (index_dir / "chunks.json").is_file()
-    assert (index_dir / "vectors.npz").is_file()
+    assert (index_dir / "index.npz").is_file()
 
     restored = HybridRetriever.load(index_dir, embedder=embedder)
     hits = restored.search("SSE 流式推送", top_k=1, mode="hybrid")

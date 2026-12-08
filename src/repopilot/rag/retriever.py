@@ -17,6 +17,7 @@ import json
 import re
 import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Literal, Protocol
 
 import numpy as np
@@ -180,23 +181,38 @@ class HybridRetriever:
         chunks = chunk_repository(repo_root, subdir=subdir)
         return cls.from_chunks(chunks=chunks, embedder=embedder)
 
-    def save(self, index_dir: Path) -> None:
-        """将切片元数据与归一化向量矩阵落盘保存。"""
+    def save(self, index_dir: Path, *, fingerprint: str = "") -> None:
+        """将切片、向量和仓库指纹一起原子落盘。"""
         index_dir.mkdir(parents=True, exist_ok=True)
         chunks_data = [c.model_dump() for c in self.chunks]
-        (index_dir / "chunks.json").write_text(
-            json.dumps(chunks_data, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        np.savez_compressed(index_dir / "vectors.npz", embeddings=self.embeddings)
+        with NamedTemporaryFile(dir=index_dir, delete_on_close=False) as staged:
+            np.savez_compressed(
+                staged,
+                chunks=json.dumps(chunks_data, ensure_ascii=False).encode("utf-8"),
+                embeddings=self.embeddings,
+                fingerprint=fingerprint,
+            )
+            staged.close()
+            Path(staged.name).replace(index_dir / "index.npz")
 
     @classmethod
-    def load(cls, index_dir: Path, embedder: Embedder) -> "HybridRetriever":
+    def load(
+        cls, index_dir: Path, embedder: Embedder, *, fingerprint: str | None = None
+    ) -> "HybridRetriever":
         """从本地索引目录快速恢复混合检索器，无需重新调用 Embedding API。"""
-        chunks_raw = json.loads((index_dir / "chunks.json").read_text(encoding="utf-8"))
+        try:
+            with np.load(index_dir / "index.npz") as data:
+                if fingerprint is not None and data["fingerprint"].item() != fingerprint:
+                    raise ValueError("索引与当前仓库不匹配")
+                chunks_raw = json.loads(data["chunks"].item())
+                embeddings = data["embeddings"]
+        except FileNotFoundError:
+            if fingerprint is not None:
+                raise
+            chunks_raw = json.loads((index_dir / "chunks.json").read_text(encoding="utf-8"))
+            with np.load(index_dir / "vectors.npz") as data:
+                embeddings = data["embeddings"]
         chunks = [Chunk.model_validate(item) for item in chunks_raw]
-        loaded = np.load(index_dir / "vectors.npz")
-        embeddings = loaded["embeddings"]
         return cls(chunks=chunks, embeddings=embeddings, embedder=embedder)
 
     def _bm25_ranking(self, query: str, limit: int) -> list[tuple[int, float]]:

@@ -19,6 +19,7 @@
    【批准 / 拒绝】后仍可从断点精确恢复，拒绝时磁盘文件 0 改动。
 """
 
+import asyncio
 import difflib
 import hashlib
 import json
@@ -167,8 +168,8 @@ def build_multi_agent_graph(
 
         sections: list[str] = []
         # 1. 混合 RAG 召回相关切片
-        retriever = manager.get_retriever(repo_root)
-        hits = retriever.search(state["user_task"], top_k=5, mode="hybrid")
+        retriever = await asyncio.to_thread(manager.get_retriever, repo_root)
+        hits = await asyncio.to_thread(retriever.search, state["user_task"], top_k=5, mode="hybrid")
         if hits:
             rag_lines = [
                 f"- {h.chunk.file_path}:{h.chunk.start_line}-{h.chunk.end_line} "

@@ -34,7 +34,9 @@ def resolve_safe_path(repo_root: Path, relative_path: str) -> Path:
     return target
 
 
-def _iter_safe_files(repo_root: Path, subdir: str = ".") -> Iterator[tuple[str, Path]]:
+def _iter_safe_files(
+    repo_root: Path, subdir: str = ".", *, exclude_dir: Path | None = None
+) -> Iterator[tuple[str, Path]]:
     """安全遍历 `subdir` 下的所有普通文件，返回 `(POSIX相对路径, 绝对路径)` 迭代器。"""
     root = repo_root.resolve()
     base_dir = resolve_safe_path(root, subdir)
@@ -46,7 +48,9 @@ def _iter_safe_files(repo_root: Path, subdir: str = ".") -> Iterator[tuple[str, 
     # 修改 dirnames[:] 可以原地“剪枝”，不会深入遍历 .venv / node_modules 内部，性能高得多。
     for current_root, dirnames, filenames in os.walk(base_dir):
         # 过滤噪音目录并按字母排序，保证遍历顺序稳定可复现
-        dirnames[:] = sorted(d for d in dirnames if d not in IGNORED_DIRS)
+        dirnames[:] = sorted(
+            d for d in dirnames if d not in IGNORED_DIRS and Path(current_root, d) != exclude_dir
+        )
 
         current_path = Path(current_root)
         for filename in sorted(filenames):
@@ -54,6 +58,8 @@ def _iter_safe_files(repo_root: Path, subdir: str = ".") -> Iterator[tuple[str, 
             # 防御符号链接逃逸：跳过指向仓库外部的软链接文件
             resolved = file_path.resolve()
             if not resolved.is_relative_to(root) or not resolved.is_file():
+                continue
+            if exclude_dir is not None and resolved.is_relative_to(exclude_dir):
                 continue
 
             # 统一使用 POSIX 风格路径（`/` 分隔），避免 Windows 反斜杠给 LLM 和测试带来差异

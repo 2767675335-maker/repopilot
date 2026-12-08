@@ -189,7 +189,7 @@ def create_app(
         }
 
     @application.post("/index", response_model=IndexResponse)
-    async def build_repo_index(req: IndexRequest, request: Request) -> IndexResponse:
+    def build_repo_index(req: IndexRequest, request: Request) -> IndexResponse:
         """构建或刷新目标代码仓库的混合 RAG 索引，并返回切片数与耗时。"""
         repo_root = _resolve_repo_path(req.repo_path)
         manager = _get_rag_manager(request)
@@ -206,7 +206,7 @@ def create_app(
         )
 
     @application.post("/retrieve", response_model=RetrieveResponse)
-    async def retrieve_chunks(req: RetrieveRequest, request: Request) -> RetrieveResponse:
+    def retrieve_chunks(req: RetrieveRequest, request: Request) -> RetrieveResponse:
         """直接调用混合检索引擎，支持在 Swagger 中对比 bm25 / vector / hybrid 效果。"""
         repo_root = _resolve_repo_path(req.repo_path)
         manager = _get_rag_manager(request)
